@@ -93,6 +93,7 @@ export const COMMAND_TO_TOOL_ID: Record<ServerMessageRequest["cmd"], string> = {
   "find-highlight": "find-highlight-in-browser-tab",
   "group-tabs": "reorder-browser-tabs",
   "evaluate-script": "evaluate-script-in-tab",
+  "evaluate-script-cdp": "evaluate-script-in-tab-cdp",
   "query-dom": "query-dom-in-tab",
   "get-console-messages": "get-console-messages-in-tab",
   "scroll-to-element": "scroll-to-element-in-tab",

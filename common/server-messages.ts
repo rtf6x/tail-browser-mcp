@@ -47,7 +47,7 @@ export interface GroupTabsServerMessage extends ServerMessageBase {
 }
 
 export interface EvaluateScriptServerMessage extends ServerMessageBase {
-  cmd: "evaluate-script";
+  cmd: "evaluate-script" | "evaluate-script-cdp";
   tabId: number;
   function: string;
   args?: unknown[];

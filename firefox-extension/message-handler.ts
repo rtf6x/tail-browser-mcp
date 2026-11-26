@@ -111,6 +111,10 @@ export class MessageHandler {
           req.args
         );
         break;
+      case "evaluate-script-cdp":
+        throw new Error(
+          "evaluate-script-in-tab-cdp is Chrome only: Firefox extensions have no DevTools protocol access"
+        );
       case "query-dom":
         await this.queryDom(
           req.correlationId,

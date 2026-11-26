@@ -309,26 +309,73 @@ export async function ensureTabPageAccess(tabId: number): Promise<chrome.tabs.Ta
   return tab;
 }
 
+export const CSP_BLOCKED_HINT =
+  "The page blocked script injection (likely a strict Content-Security-Policy or Trusted Types). evaluate-script-in-tab-cdp runs through the DevTools protocol and is not subject to the page's CSP.";
+
 async function runScriptInTab<T>(tabId: number, source: string): Promise<T> {
   const [injection] = await browser.scripting.executeScript({
     target: { tabId },
     world: "MAIN",
-    func: (code: string) => {
-      // eslint-disable-next-line no-eval
-      return eval(code);
+    func: async (code: string) => {
+      let value: unknown;
+      try {
+        // eslint-disable-next-line no-eval
+        value = eval(code);
+      } catch (error) {
+        return { injectionError: error instanceof Error ? `${error.name}: ${error.message}` : String(error) };
+      }
+      return { value: await value };
     },
     args: [source],
   });
-  return injection?.result as T;
+  const outcome = injection?.result as { value?: T; injectionError?: string } | null | undefined;
+  if (!outcome) {
+    throw new Error(`Script injection returned nothing. ${CSP_BLOCKED_HINT}`);
+  }
+  if (outcome.injectionError !== undefined) {
+    throw new Error(`${outcome.injectionError}. ${CSP_BLOCKED_HINT}`);
+  }
+  return outcome.value as T;
+}
+
+/**
+ * Runs the script through the DevTools protocol (Runtime.evaluate), which the page's CSP does not govern.
+ * Attaches the debugger only for this call unless set-viewport-size already holds it.
+ */
+export async function executeInTabViaDebugger<T>(
+  tabId: number,
+  code: string,
+  attachedTabs: Set<number>
+): Promise<T> {
+  await ensureTabPageAccess(tabId);
+  const alreadyAttached = attachedTabs.has(tabId);
+  if (!alreadyAttached) {
+    await chrome.debugger.attach({ tabId }, "1.3");
+  }
+  try {
+    const response = (await chrome.debugger.sendCommand({ tabId }, "Runtime.evaluate", {
+      expression: code,
+      returnByValue: true,
+      awaitPromise: true,
+    })) as {
+      result?: { value?: unknown };
+      exceptionDetails?: { text?: string; exception?: { description?: string } };
+    };
+    if (response.exceptionDetails) {
+      const details = response.exceptionDetails;
+      throw new Error(details.exception?.description ?? details.text ?? "Script threw an exception");
+    }
+    return response.result?.value as T;
+  } finally {
+    if (!alreadyAttached) {
+      await chrome.debugger.detach({ tabId });
+    }
+  }
 }
 
 export async function executeInTab<T>(tabId: number, code: string): Promise<T> {
   await ensureTabPageAccess(tabId);
-  const result = await runScriptInTab<T>(tabId, code);
-  if (result !== undefined && typeof result === "object" && result !== null && "then" in result) {
-    return await (result as Promise<T>);
-  }
-  return result;
+  return await runScriptInTab<T>(tabId, code);
 }
 
 export async function installConsoleCapture(tabId: number): Promise<void> {

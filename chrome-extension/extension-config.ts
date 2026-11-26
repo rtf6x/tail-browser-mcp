@@ -11,6 +11,7 @@ const AUDIT_LOG_SIZE_LIMIT = 100;
 
 const PAGE_TOOLS_DISABLED_BY_DEFAULT: Record<string, true> = {
   "evaluate-script-in-tab": true,
+  "evaluate-script-in-tab-cdp": true,
   "query-dom-in-tab": true,
   "get-console-messages-in-tab": true,
   "capture-screenshot-in-tab": true,
@@ -65,6 +66,11 @@ export const AVAILABLE_TOOLS: ToolInfo[] = [
     description: "Allows the MCP server to run JavaScript functions in web pages",
   },
   {
+    id: "evaluate-script-in-tab-cdp",
+    name: "Evaluate Script in Tab (DevTools protocol)",
+    description: "Allows the MCP server to run JavaScript functions in web pages through the DevTools protocol, which works on pages whose Content-Security-Policy blocks injected scripts (requires the 'debugger' permission)",
+  },
+  {
     id: "query-dom-in-tab",
     name: "Query DOM in Tab",
     description: "Allows the MCP server to query DOM elements (text, HTML, element lists)",
@@ -101,6 +107,7 @@ export const COMMAND_TO_TOOL_ID: Record<ServerMessageRequest["cmd"], string> = {
   "find-highlight": "find-highlight-in-browser-tab",
   "group-tabs": "reorder-browser-tabs",
   "evaluate-script": "evaluate-script-in-tab",
+  "evaluate-script-cdp": "evaluate-script-in-tab-cdp",
   "query-dom": "query-dom-in-tab",
   "get-console-messages": "get-console-messages-in-tab",
   "scroll-to-element": "scroll-to-element-in-tab",

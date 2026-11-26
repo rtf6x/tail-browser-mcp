@@ -22,6 +22,7 @@ import {
   ensureTabPageAccess,
   executeInTab,
   installConsoleCapture,
+  executeInTabViaDebugger,
   type DomQueryMode,
   type ScrollBlockPosition,
 } from "./tab-page-access";
@@ -124,6 +125,14 @@ export class MessageHandler {
         break;
       case "evaluate-script":
         await this.evaluateScript(
+          req.correlationId,
+          req.tabId,
+          req.function,
+          req.args
+        );
+        break;
+      case "evaluate-script-cdp":
+        await this.evaluateScriptViaDebugger(
           req.correlationId,
           req.tabId,
           req.function,
@@ -377,6 +386,26 @@ export class MessageHandler {
     const result = await executeInTab<unknown>(
       tabId,
       buildEvaluateScript(functionSource, args ?? [])
+    );
+
+    await this.client.sendResourceToServer({
+      resource: "evaluate-script-result",
+      correlationId,
+      tabId,
+      result,
+    });
+  }
+
+  private async evaluateScriptViaDebugger(
+    correlationId: string,
+    tabId: number,
+    functionSource: string,
+    args?: unknown[]
+  ): Promise<void> {
+    const result = await executeInTabViaDebugger<unknown>(
+      tabId,
+      buildEvaluateScript(functionSource, args ?? []),
+      debuggerAttachedTabs
     );
 
     await this.client.sendResourceToServer({

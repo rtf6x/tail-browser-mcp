@@ -304,13 +304,14 @@ export class BrowserAPI {
 
   async evaluateScript(
     browserId: string,
+    cmd: "evaluate-script" | "evaluate-script-cdp",
     tabId: number,
     fn: string,
     args?: unknown[]
   ): Promise<unknown> {
     const message = await this.sendAndWaitForResponse(
       browserId,
-      { cmd: "evaluate-script", tabId, function: fn, args },
+      { cmd, tabId, function: fn, args },
       "evaluate-script-result",
       SCRIPT_RESPONSE_TIMEOUT_MS
     );

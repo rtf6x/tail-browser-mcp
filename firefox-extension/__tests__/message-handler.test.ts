@@ -587,6 +587,19 @@ describe("MessageHandler", () => {
           result: "Example Domain",
         });
       });
+
+      it("refuses the DevTools-protocol variant, which Firefox cannot run", async () => {
+        const request: ServerMessageRequest = {
+          cmd: "evaluate-script-cdp",
+          tabId: 123,
+          function: "() => document.title",
+          correlationId: "test-correlation-id",
+        };
+
+        await expect(messageHandler.handleDecodedMessage(request)).rejects.toThrow(/Chrome only/);
+        expect(browser.tabs.executeScript).not.toHaveBeenCalled();
+        expect(mockClient.sendResourceToServer).not.toHaveBeenCalled();
+      });
     });
 
     describe("query-dom command", () => {
