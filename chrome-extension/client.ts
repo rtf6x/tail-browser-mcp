@@ -1,7 +1,8 @@
 import { getMessageSignature } from "./auth";
-import { WebsocketClient } from "@tail-browser-mcp/common/websocket-client";
+import { WebsocketClient as SharedWebsocketClient } from "@tail-browser-mcp/common/websocket-client";
+import type { ChromeServerMessageRequest } from "@tail-browser-mcp/common/server-messages";
 
-export { WebsocketClient };
+export type WebsocketClient = SharedWebsocketClient<ChromeServerMessageRequest>;
 
 export function createWebsocketClient(
   wsUrl: string,
@@ -10,7 +11,7 @@ export function createWebsocketClient(
   label?: string,
   browserType?: string
 ): WebsocketClient {
-  return new WebsocketClient(
+  return new SharedWebsocketClient<ChromeServerMessageRequest>(
     wsUrl,
     secret,
     getMessageSignature,

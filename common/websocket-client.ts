@@ -24,7 +24,7 @@ const HEALTH_PROBE_TIMEOUT_MS = 2_000;
 
 export type ConnectionStatus = "connected" | "connecting" | "disconnected";
 
-export class WebsocketClient {
+export class WebsocketClient<Request extends { correlationId: string } = ServerMessageRequest> {
   private socket: WebSocket | null = null;
   private readonly wsUrl: string;
   private readonly healthUrl: string;
@@ -40,7 +40,7 @@ export class WebsocketClient {
   private readonly browserId: string;
   private readonly label?: string;
   private readonly browserType?: string;
-  private messageCallback: ((data: ServerMessageRequest) => void) | null = null;
+  private messageCallback: ((data: Request) => void) | null = null;
   private status: ConnectionStatus = "disconnected";
   private readonly statusListeners = new Set<(status: ConnectionStatus) => void>();
 
@@ -99,7 +99,7 @@ export class WebsocketClient {
   }
 
   public addMessageListener(
-    callback: (data: ServerMessageRequest) => void
+    callback: (data: Request) => void
   ): void {
     this.messageCallback = callback;
   }
@@ -307,7 +307,7 @@ export class WebsocketClient {
       if (this.messageCallback === null) {
         return;
       }
-      await this.messageCallback(payload as ServerMessageRequest);
+      await this.messageCallback(payload as Request);
     } catch (error) {
       console.warn("Tail MCP: failed to handle message", error);
     }

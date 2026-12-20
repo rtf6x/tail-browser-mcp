@@ -118,3 +118,8 @@ export type ServerMessage =
   | SetViewportSizeServerMessage;
 
 export type ServerMessageRequest = ServerMessage & { correlationId: string };
+
+// Keep background requests distinct: legacy peers reject this command instead
+// of silently interpreting it as a foreground open.
+export type ChromeServerMessage = ServerMessage | { cmd: "open-background-tab"; url: string };
+export type ChromeServerMessageRequest = ChromeServerMessage & { correlationId: string };

@@ -1,6 +1,6 @@
 import type {
   QueryDomExtensionMessage,
-  ServerMessageRequest,
+  ChromeServerMessageRequest as ServerMessageRequest,
   SetViewportSizeExtensionMessage,
 } from "@tail-browser-mcp/common";
 import { browser } from "./browser";
@@ -29,7 +29,22 @@ import {
 
 const MAX_CONTENT_LENGTH = 50_000;
 
-type TabGroupColor = chrome.tabGroups.Color;
+function isTabGroupColor(color: string): color is chrome.tabGroups.ColorEnum {
+  switch (color) {
+    case "grey":
+    case "blue":
+    case "red":
+    case "yellow":
+    case "green":
+    case "pink":
+    case "purple":
+    case "cyan":
+    case "orange":
+      return true;
+    default:
+      return false;
+  }
+}
 
 async function cropDataUrl(
   dataUrl: string,
@@ -90,7 +105,8 @@ export class MessageHandler {
 
     switch (req.cmd) {
       case "open-tab":
-        await this.openUrl(req.correlationId, req.url);
+      case "open-background-tab":
+        await this.openUrl(req.correlationId, req.url, req.cmd === "open-background-tab");
         break;
       case "close-tabs":
         await this.closeTabs(req.correlationId, req.tabIds);
@@ -119,7 +135,7 @@ export class MessageHandler {
           req.correlationId,
           req.tabIds,
           req.isCollapsed,
-          req.groupColor as TabGroupColor,
+          req.groupColor,
           req.groupTitle
         );
         break;
@@ -215,12 +231,12 @@ export class MessageHandler {
     });
   }
 
-  private async openUrl(correlationId: string, url: string): Promise<void> {
+  private async openUrl(correlationId: string, url: string, background: boolean): Promise<void> {
     if (await isDomainInDenyList(url)) {
       throw new Error("Domain in user defined deny list");
     }
 
-    const tab = await browser.tabs.create({ url });
+    const tab = await browser.tabs.create(background ? { url, active: false } : { url });
     await this.client.sendResourceToServer({
       resource: "opened-tab-id",
       correlationId,
@@ -359,9 +375,12 @@ export class MessageHandler {
     correlationId: string,
     tabIds: number[],
     isCollapsed: boolean,
-    groupColor: TabGroupColor,
+    groupColor: string,
     groupTitle: string
   ): Promise<void> {
+    if (!isTabGroupColor(groupColor)) {
+      throw new TypeError(`Invalid tab group color: ${groupColor}`);
+    }
     const groupId = await browser.tabs.group({ tabIds });
     const tabGroup = await browser.tabGroups.update(groupId, {
       collapsed: isCollapsed,

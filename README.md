@@ -74,7 +74,7 @@ All tools can be enabled or disabled individually in the extension options page 
 | Tool | Description | Consent |
 |------|-------------|---------|
 | `list-connected-browsers` | Connected installs: `browserId`, label, browser type | — |
-| `open-browser-tab` | Open URL (`browserId` if >1 browser) | — |
+| `open-browser-tab` | Open a URL in the selected browser. `active: false` requires an updated MCP server and Chrome extension. A new server rejects unsupported extensions without opening a tab; an old server ignores the argument. | — |
 | `close-browser-tabs` | Close tabs by ID (`browserId` if >1 browser) | — |
 | `get-list-of-open-tabs` | List open tabs, paginated | — |
 | `get-recent-browser-history` | Search or list recent history | — |

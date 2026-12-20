@@ -5,7 +5,7 @@ import { ensureOffscreenDocument } from "./ensure-offscreen";
 import { OffscreenTransport } from "./offscreen-transport";
 import { updateConnectionIcon } from "./connection-icon";
 import type { ConnectionStatus } from "@tail-browser-mcp/common/websocket-client";
-import type { ServerMessageRequest } from "@tail-browser-mcp/common/server-messages";
+import type { ChromeServerMessageRequest as ServerMessageRequest } from "@tail-browser-mcp/common/server-messages";
 
 const RECONNECT_ALARM = "tail-mcp-reconnect";
 const BRIDGE_PORT_NAME = "tail-mcp-bridge";

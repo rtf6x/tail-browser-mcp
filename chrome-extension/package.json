@@ -5,7 +5,8 @@
   "scripts": {
     "build": "esbuild background.ts --bundle --outfile=dist/background.js --format=iife --platform=browser && esbuild offscreen.ts --bundle --outfile=dist/offscreen.js --format=iife --platform=browser && esbuild options.ts --bundle --outfile=dist/options.js --format=iife --platform=browser",
     "pack-zip": "npm run build && rm -f ../tail-mcp-chrome.zip && zip -r ../tail-mcp-chrome.zip manifest.json dist offscreen.html options.html assets -x '*.DS_Store'",
-    "pack": "npm run pack-zip"
+    "pack": "npm run pack-zip",
+    "test": "tsc --noEmit && node --test \"test/*.test.mjs\""
   },
   "license": "MIT",
   "description": "Tail MCP Chrome Extension",

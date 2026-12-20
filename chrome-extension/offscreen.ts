@@ -1,4 +1,4 @@
-import type { ServerMessageRequest } from "@tail-browser-mcp/common/server-messages";
+import type { ChromeServerMessageRequest as ServerMessageRequest } from "@tail-browser-mcp/common/server-messages";
 import type { ExtensionMessage } from "@tail-browser-mcp/common/extension-messages";
 import type { ConnectionStatus } from "@tail-browser-mcp/common/websocket-client";
 import { createWebsocketClient } from "./client";

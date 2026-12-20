@@ -7,9 +7,9 @@ export async function ensureOffscreenDocument(): Promise<void> {
     throw new Error("chrome.offscreen API is unavailable");
   }
 
-  if (browser.runtime.getContexts) {
+  if (typeof browser.runtime.getContexts === "function") {
     const contexts = await browser.runtime.getContexts({
-      contextTypes: ["OFFSCREEN_DOCUMENT"],
+      contextTypes: [browser.runtime.ContextType.OFFSCREEN_DOCUMENT],
     });
     if (contexts.some((ctx) => ctx.documentUrl?.endsWith(OFFSCREEN_URL))) {
       return;
@@ -19,7 +19,7 @@ export async function ensureOffscreenDocument(): Promise<void> {
   try {
     await browser.offscreen.createDocument({
       url: OFFSCREEN_URL,
-      reasons: ["WORKERS"],
+      reasons: [browser.offscreen.Reason.WORKERS],
       justification:
         "Maintain a persistent WebSocket connection to the Tail MCP server",
     });

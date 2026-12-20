@@ -28,6 +28,9 @@ jobs:
       - name: Firefox extension unit tests
         run: cd firefox-extension && npm test
 
+      - name: Chrome extension typecheck and unit tests
+        run: npm test --prefix chrome-extension
+
       - name: Typecheck mcp-server
         run: cd mcp-server && npx tsc --noEmit
 

@@ -3,9 +3,9 @@ import type {
   ExtensionMessage,
   BrowserTab,
   BrowserHistoryItem,
-  ServerMessage,
+  ChromeServerMessage,
   TabContentExtensionMessage,
-  ServerMessageRequest,
+  ChromeServerMessageRequest,
   ExtensionError,
 } from "@tail-browser-mcp/common";
 import {
@@ -205,11 +205,12 @@ export class BrowserAPI {
 
   async openTab(
     browserId: string,
-    url: string
+    url: string,
+    active?: boolean
   ): Promise<number | undefined> {
     const message = await this.sendAndWaitForResponse(
       browserId,
-      { cmd: "open-tab", url },
+      { cmd: active === false ? "open-background-tab" : "open-tab", url },
       "opened-tab-id"
     );
     return message.tabId;
@@ -488,7 +489,7 @@ export class BrowserAPI {
 
   private async sendAndWaitForResponse<T extends ExtensionMessage["resource"]>(
     browserId: string,
-    message: ServerMessage,
+    message: ChromeServerMessage,
     resource: T,
     timeoutMs: number = EXTENSION_RESPONSE_TIMEOUT_MS
   ): Promise<Extract<ExtensionMessage, { resource: T }>> {
@@ -510,7 +511,7 @@ export class BrowserAPI {
         timeoutMs
       );
 
-      const req: ServerMessageRequest = { ...message, correlationId };
+      const req: ChromeServerMessageRequest = { ...message, correlationId };
       const payloadJson = JSON.stringify(req);
       conn.ws.send(
         packEnvelope(

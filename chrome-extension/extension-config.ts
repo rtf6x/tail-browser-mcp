@@ -2,7 +2,7 @@
  * Configuration management for the Tail MCP Chrome extension
  */
 
-import { ServerMessageRequest } from "@tail-browser-mcp/common/server-messages";
+import type { ChromeServerMessageRequest as ServerMessageRequest } from "@tail-browser-mcp/common/server-messages";
 import { normalizeBrowserId } from "@tail-browser-mcp/common/handshake-messages";
 import { DEFAULT_WS_URL } from "@tail-browser-mcp/common/ws-endpoints";
 import { browser } from "./browser";
@@ -99,6 +99,7 @@ export const AVAILABLE_TOOLS: ToolInfo[] = [
 
 export const COMMAND_TO_TOOL_ID: Record<ServerMessageRequest["cmd"], string> = {
   "open-tab": "open-browser-tab",
+  "open-background-tab": "open-browser-tab",
   "close-tabs": "close-browser-tabs",
   "get-tab-list": "get-list-of-open-tabs",
   "get-browser-recent-history": "get-recent-browser-history",

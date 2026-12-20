@@ -74,10 +74,16 @@ export function createBrowserControlServer(browserApi: BrowserAPI): McpServer {
   mcpServer.tool(
     "open-browser-tab",
     "Open a new tab in the user's browser (useful when the user asks to open a website)",
-    { browserId: browserIdSchema, url: z.string() },
-    async ({ browserId, url }) => {
+    {
+      browserId: browserIdSchema,
+      url: z.string(),
+      active: z.boolean().optional().describe(
+        "False opens in the background on supported Chrome extensions and fails on unsupported peers. Omit or pass true for the browser's default tab selection."
+      ),
+    },
+    async ({ browserId, url, active }) => {
       const id = browserApi.resolveBrowserId(browserId);
-      const openedTabId = await browserApi.openTab(id, url);
+      const openedTabId = await browserApi.openTab(id, url, active);
       if (openedTabId !== undefined) {
         return {
           content: [
