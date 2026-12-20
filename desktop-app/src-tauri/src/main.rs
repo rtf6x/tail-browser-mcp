@@ -1,12 +1,15 @@
 // Prevents an extra console window on Windows in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod browser_menu;
+
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command as StdCommand;
-use std::sync::atomic::{AtomicBool, Ordering};
-use parking_lot::Mutex;
 use std::time::Duration;
+
+use browser_menu::{BrowserMenu, SidecarEpoch, StatusTitle, EMPTY_ID, EMPTY_LABEL};
+use parking_lot::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -19,6 +22,7 @@ use tauri_plugin_shell::ShellExt;
 const DEFAULT_WS_PORT: u16 = 18789;
 const DEFAULT_HTTP_PORT: u16 = 18790;
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
+const STOPPED_STATUS: &str = "Status: stopped";
 
 #[derive(Serialize, Deserialize, Clone)]
 struct ServerConfig {
@@ -62,12 +66,14 @@ struct HealthResponse {
 
 struct SidecarState {
     child: Mutex<Option<CommandChild>>,
-    running: AtomicBool,
+    epoch: SidecarEpoch,
 }
 
 struct MenuHandles {
     status_item: MenuItem<tauri::Wry>,
+    status_title: Mutex<StatusTitle>,
     browsers_submenu: Submenu<tauri::Wry>,
+    browser_menu: Mutex<BrowserMenu>,
     toggle_item: MenuItem<tauri::Wry>,
     autostart_item: CheckMenuItem<tauri::Wry>,
 }
@@ -116,7 +122,7 @@ fn reveal_path(path: &PathBuf) {
 
 fn start_sidecar(app: &AppHandle) {
     let state = app.state::<SidecarState>();
-    if state.running.load(Ordering::SeqCst) {
+    if state.epoch.running().is_some() {
         return;
     }
     let cfg = load_or_create_config(app);
@@ -140,7 +146,7 @@ fn start_sidecar(app: &AppHandle) {
     };
 
     *state.child.lock() = Some(child);
-    state.running.store(true, Ordering::SeqCst);
+    let ticket = state.epoch.advance();
     set_status(app, "Status: starting…");
     set_toggle_label(app, "Stop server");
 
@@ -151,12 +157,15 @@ fn start_sidecar(app: &AppHandle) {
                 CommandEvent::Stdout(bytes) => String::from_utf8_lossy(&bytes).to_string(),
                 CommandEvent::Stderr(bytes) => String::from_utf8_lossy(&bytes).to_string(),
                 CommandEvent::Terminated(payload) => {
-                    let state = app_handle.state::<SidecarState>();
-                    state.running.store(false, Ordering::SeqCst);
-                    *state.child.lock() = None;
-                    set_status(&app_handle, "Status: stopped");
-                    set_toggle_label(&app_handle, "Start server");
-                    update_browsers(&app_handle, &[]);
+                    let ui = app_handle.clone();
+                    let _ = app_handle.run_on_main_thread(move || {
+                        let state = ui.state::<SidecarState>();
+                        state.epoch.if_current(ticket, || {
+                            state.epoch.advance();
+                            *state.child.lock() = None;
+                            show_stopped(&ui);
+                        });
+                    });
                     append_log(
                         &log_path(&app_handle),
                         &format!("[desktop] sidecar exited: {:?}\n", payload.code),
@@ -172,11 +181,18 @@ fn start_sidecar(app: &AppHandle) {
 
 fn stop_sidecar(app: &AppHandle) {
     let state = app.state::<SidecarState>();
+    if state.epoch.running().is_none() {
+        return;
+    }
+    state.epoch.advance();
     if let Some(child) = state.child.lock().take() {
         let _ = child.kill();
     }
-    state.running.store(false, Ordering::SeqCst);
-    set_status(app, "Status: stopped");
+    show_stopped(app);
+}
+
+fn show_stopped(app: &AppHandle) {
+    set_status(app, STOPPED_STATUS);
     set_toggle_label(app, "Start server");
     update_browsers(app, &[]);
 }
@@ -188,9 +204,9 @@ fn append_log(path: &PathBuf, text: &str) {
     }
 }
 
-fn set_status(app: &AppHandle, text: &str) {
+fn set_status(app: &AppHandle, text: &'static str) {
     if let Some(menu) = app.try_state::<MenuHandles>() {
-        let _ = menu.status_item.set_text(text);
+        let _ = menu.status_title.lock().update(text, |title| menu.status_item.set_text(title));
     }
 }
 
@@ -204,48 +220,49 @@ fn update_browsers(app: &AppHandle, browsers: &[BrowserInfo]) {
     let Some(menu) = app.try_state::<MenuHandles>() else {
         return;
     };
-    while let Ok(Some(_)) = menu.browsers_submenu.remove_at(0) {}
-    if browsers.is_empty() {
-        let item = MenuItem::with_id(app, "no-browsers", "No browsers connected", false, None::<&str>)
-            .unwrap();
-        let _ = menu.browsers_submenu.append(&item);
-        return;
-    }
-    for b in browsers {
-        let label = format!("{} ({})", b.browser_id, b.browser_type.as_deref().unwrap_or("unknown"));
-        if let Ok(item) = MenuItem::with_id(app, format!("browser-{}", b.browser_id), label, false, None::<&str>) {
-            let _ = menu.browsers_submenu.append(&item);
-        }
-    }
+    let _ = menu.browser_menu.lock().update(
+        browsers.iter().map(|b| (b.browser_id.as_str(), b.browser_type.as_deref())),
+        || menu.browsers_submenu.remove_at(0).map(|item| item.is_some()).map_err(|_| ()),
+        |id, label| {
+            let item = MenuItem::with_id(app, id, label, false, None::<&str>).map_err(|_| ())?;
+            menu.browsers_submenu.append(&item).map_err(|_| ())
+        },
+    );
 }
 
 fn poll_health(app: AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(POLL_INTERVAL);
-        let running = app.state::<SidecarState>().running.load(Ordering::SeqCst);
-        if !running {
+        let Some(ticket) = app.state::<SidecarState>().epoch.running() else {
             continue;
-        }
+        };
         let cfg = load_or_create_config(&app);
         let url = format!("http://127.0.0.1:{}/health", cfg.http_port);
-        match ureq::get(&url).timeout(Duration::from_secs(2)).call() {
-            Ok(resp) => {
-                if let Ok(health) = resp.into_json::<HealthResponse>() {
-                    set_status(&app, "Status: running");
-                    update_browsers(&app, &health.browsers);
+        let health = match ureq::get(&url).timeout(Duration::from_secs(2)).call() {
+            Ok(resp) => match resp.into_json::<HealthResponse>() {
+                Ok(health) => Some(health),
+                Err(_) => continue,
+            },
+            Err(_) => None,
+        };
+        let ui = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            ui.state::<SidecarState>().epoch.if_current(ticket, || {
+                if let Some(health) = health {
+                    set_status(&ui, "Status: running");
+                    update_browsers(&ui, &health.browsers);
+                } else {
+                    set_status(&ui, "Status: starting…");
                 }
-            }
-            Err(_) => {
-                set_status(&app, "Status: starting…");
-            }
-        }
+            });
+        });
     });
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<TrayIcon> {
-    let status_item = MenuItem::with_id(app, "status", "Status: stopped", false, None::<&str>)?;
+    let status_item = MenuItem::with_id(app, "status", STOPPED_STATUS, false, None::<&str>)?;
     let browsers_submenu = Submenu::with_id(app, "browsers", "Connected browsers", true)?;
-    let placeholder = MenuItem::with_id(app, "no-browsers", "No browsers connected", false, None::<&str>)?;
+    let placeholder = MenuItem::with_id(app, EMPTY_ID, EMPTY_LABEL, false, None::<&str>)?;
     browsers_submenu.append(&placeholder)?;
 
     let toggle_item = MenuItem::with_id(app, "toggle", "Stop server", true, None::<&str>)?;
@@ -275,7 +292,9 @@ fn build_tray(app: &AppHandle) -> tauri::Result<TrayIcon> {
 
     app.manage(MenuHandles {
         status_item,
+        status_title: Mutex::new(StatusTitle::new(STOPPED_STATUS)),
         browsers_submenu,
+        browser_menu: Mutex::new(BrowserMenu::with_placeholder()),
         toggle_item,
         autostart_item,
     });
@@ -286,7 +305,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<TrayIcon> {
         .tooltip("Tail MCP")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "toggle" => {
-                let running = app.state::<SidecarState>().running.load(Ordering::SeqCst);
+                let running = app.state::<SidecarState>().epoch.running().is_some();
                 if running {
                     stop_sidecar(app);
                 } else {
@@ -327,7 +346,7 @@ fn main() {
         ))
         .manage(SidecarState {
             child: Mutex::new(None),
-            running: AtomicBool::new(false),
+            epoch: SidecarEpoch::default(),
         })
         .setup(|app| {
             #[cfg(target_os = "macos")]
